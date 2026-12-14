@@ -1,0 +1,336 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern Banner — Turn-Based Tactics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:radial-gradient(1100px 650px at 50% -10%,#33457c,#0d1226 65%);color:#f3e9cf;min-height:100vh;overflow-x:hidden}
+#embers{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.8}
+header, #wrap, #roster{position:relative;z-index:1}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 22px;flex-wrap:wrap;gap:8px}
+h1{margin:0;font-size:32px;letter-spacing:2px;color:#ffd98a;text-shadow:0 2px 14px #000,0 0 26px #ff9d2e66}
+.sub{opacity:.88;font-style:italic}button{font:inherit;background:linear-gradient(180deg,#4a371c,#332511);color:#ffe9b8;border:1px solid #c9a45c;border-radius:8px;padding:7px 13px;cursor:pointer;transition:.15s}
+button:hover{background:linear-gradient(180deg,#6b5024,#4a371c);transform:translateY(-1px)}button:disabled{opacity:.4;transform:none}
+button.on{background:#7a5a1e;box-shadow:0 0 10px #ffd98a88}
+#roster{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px 10px}
+.chip{background:#141d38d9;border:1px solid #c9a45c55;border-radius:10px;padding:5px 10px;font-size:13px;cursor:pointer;min-width:118px}
+.chip.sel{border-color:#ffd98a;box-shadow:0 0 12px #ffd98a66}.chip.dead{opacity:.35;filter:grayscale(1)}.chip.done{opacity:.55}
+.chip .bar{margin-top:3px}
+#wrap{display:flex;gap:16px;justify-content:center;padding:0 16px 20px;flex-wrap:wrap}
+#board{display:grid;grid-template-columns:repeat(10,60px);grid-template-rows:repeat(8,60px);gap:3px;background:linear-gradient(160deg,#16203f,#0d1428);padding:10px;border:2px solid #c9a45c;border-radius:14px;box-shadow:0 18px 50px #000a,inset 0 0 40px #0006}
+#board.shake{animation:shake .3s}@keyframes shake{25%{transform:translate(3px,-2px)}50%{transform:translate(-3px,2px)}75%{transform:translate(2px,1px)}}
+.tile{position:relative;border-radius:8px;cursor:pointer;overflow:hidden;box-shadow:inset 0 0 0 1px #0003,inset 0 -8px 12px #0003}
+.plain{background:radial-gradient(circle at 30% 25%,#8fbf62,#5d8a3e 70%)}.forest{background:radial-gradient(circle at 35% 30%,#35784a,#173d24 75%)}
+.hill{background:radial-gradient(circle at 35% 25%,#c4ab78,#7d6540 75%)}.water{background:linear-gradient(160deg,#4a90d9,#1f4d80)}
+.fort{background:linear-gradient(160deg,#a99c86,#5f5546)}.road{background:linear-gradient(160deg,#d6bf92,#9a7f52)}
+.tile .terr{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;opacity:.6;pointer-events:none;text-shadow:0 2px 4px #0008}
+.tile.move{outline:3px solid #7fd4ff;outline-offset:-3px}.tile.move::after{content:"";position:absolute;inset:38%;border-radius:50%;background:#bfeaffcc;pointer-events:none}
+.tile.atk{outline:3px solid #ff6b5e;outline-offset:-3px;animation:pulse 1s infinite}
+.tile.sel{outline:3px solid #ffd98a;outline-offset:-3px;box-shadow:0 0 16px #ffd98a}
+.tile.danger::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,#ff3b3038 0 6px,transparent 6px 12px);pointer-events:none;z-index:1}
+@keyframes pulse{50%{outline-color:#ffc4bd}}
+.tile:hover{filter:brightness(1.18)}
+.unit{position:absolute;inset:4px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:bold;pointer-events:none;border:2px solid #fff9;box-shadow:0 5px 10px #0009,inset 0 -8px 12px #0005;z-index:2;transition:transform .15s}
+.unit .ic{font-size:21px;line-height:1;filter:drop-shadow(0 2px 2px #000a)}
+.unit .nm{font-size:7.8px;letter-spacing:.4px;background:#000a;border-radius:5px;padding:0 4px;max-width:96%;white-space:nowrap;overflow:hidden}
+.unit .hpbar{width:78%;height:5px;background:#000b;border-radius:3px;overflow:hidden;margin-top:1px}
+.unit .hpbar i{display:block;height:100%;background:linear-gradient(90deg,#7fe08a,#c6f59a)}
+.unit .hpbar i.low{background:linear-gradient(90deg,#ff6b5e,#ffb09a)}
+.unit .st{position:absolute;top:-4px;right:-2px;font-size:13px;filter:drop-shadow(0 1px 2px #000)}
+.hero{background:radial-gradient(circle at 35% 28%,#a8dcff,#2456a6 72%)}.enemy{background:radial-gradient(circle at 35% 28%,#ffc0aa,#a63a2a 72%)}
+.unit.done{filter:grayscale(.85) brightness(.62)}.unit.boss{border-color:#ffd98a;box-shadow:0 0 16px #ffd98a,inset 0 -8px 12px #0005;animation:bosspulse 1.6s infinite}
+@keyframes bosspulse{50%{box-shadow:0 0 26px #ffd98a,inset 0 -8px 12px #0005}}
+.tile.sel .unit{animation:bob 1s infinite}@keyframes bob{50%{transform:translateY(-4px) scale(1.06)}}
+.unit .st{animation:stpulse .8s infinite}@keyframes stpulse{50%{transform:scale(1.35)}}
+.tile.target{outline:4px solid #ff3b30;outline-offset:-4px;filter:brightness(1.35);z-index:3}
+.tile.hitflash{animation:hitflash .35s}@keyframes hitflash{0%{filter:brightness(2.2) saturate(.3)}100%{filter:none}}
+.chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0}.chips span{background:#141d38;border:1px solid #c9a45c55;border-radius:999px;padding:3px 10px;font-size:12px}
+.float{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-weight:bold;font-size:17px;color:#ffe27a;text-shadow:0 2px 3px #000;z-index:5;pointer-events:none;animation:rise .95s forwards}
+.float.bad{color:#ff8f82}.float.heal{color:#9bf59b}
+@keyframes rise{to{transform:translate(-50%,-30px);opacity:0}}
+#side{width:330px;background:#141d38e8;border:1px solid #c9a45c66;border-radius:14px;padding:14px;box-shadow:0 14px 40px #0008}
+#banner{font-size:19px;color:#ffd98a;min-height:26px}#log{height:148px;overflow:auto;font-size:13px;background:#0b1122;border-radius:8px;padding:8px;line-height:1.45}
+.card{background:linear-gradient(160deg,#22315c,#1a2547);border:1px solid #c9a45c33;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.bar{height:9px;background:#0008;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#7fe08a,#ffd98a)}
+.atkbtn{border-color:#ff8f82}.forecast{font-size:12px;opacity:.92}
+#overlay{position:fixed;inset:0;background:#060a18d9;display:grid;place-items:center;z-index:9;padding:12px}
+.panel{max-width:700px;width:96%;max-height:94vh;overflow:auto;background:linear-gradient(160deg,#22315c,#10182f);border:2px solid #c9a45c;border-radius:18px;padding:26px;text-align:center;box-shadow:0 30px 80px #000}
+.panel h2{color:#ffd98a;font-size:36px;margin:4px}.panel p{line-height:1.6}
+.herocards{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+.hcard{width:118px;background:#141d38;border:1px solid #c9a45c66;border-radius:12px;padding:10px 6px;font-size:12px;line-height:1.45}
+.hcard .big{font-size:32px}.hcard b{color:#ffd98a;font-size:14px}
+.choice{display:block;width:100%;text-align:left;margin:8px 0;padding:13px 16px;font-size:16px}
+.kbd{background:#0008;padding:1px 6px;border-radius:5px}
+@media(max-width:760px){#board{grid-template-columns:repeat(10,34px);grid-template-rows:repeat(8,34px)}#side{width:96%}.unit .ic{font-size:14px}.unit .nm{display:none}h1{font-size:23px}}
+</style></head><body>
+<canvas id="embers"></canvas>
+<header><div><h1>🏮 LANTERN BANNER</h1><div class="sub">Hold the light. Every tile is a decision.</div></div>
+<div class="row"><button id="dangerBtn" class="on" title="Toggle enemy threat zone (D)">⚠ Threat</button><button id="endBtn">End Turn ⏭</button><button id="undoBtn">Undo Move</button><button id="muteBtn">🔊</button><button id="helpBtn">?</button></div></header>
+<div id="roster"></div>
+<div id="wrap"><div id="board" aria-label="tactics board"></div>
+<aside id="side"><div id="banner"></div><div id="objective" class="card"></div><div id="info" class="card">Select a blue hero.</div>
+<div class="row" id="actions"></div><h3>Battle log</h3><div id="log"></div>
+<p style="font-size:13px;opacity:.88">🌲 forest +2 DEF · ⛰ hill +1 ATK/DEF &amp; +1 range for ranged · 🏰 fort +2 DEF, heals 4 · 🌊 water impassable (forest costs 2 move). Flanking +2 · adjacent ally +1 DEF (Knight aura +1 more) · red hatch = enemy threat zone. 🔥 burn / ☠ poison tick each phase.</p></aside></div>
+<div id="overlay"><div class="panel"><div style="font-size:54px">🏮⚔️</div><h2>Lantern Banner</h2>
+<p>A <b>four-map</b> tactics campaign. Command five heroes across ford, chapel, keep and the last lantern. Terrain, flanking, bonds, status effects, reinforcements and permadeath — heroes gain XP, and the fallen stay fallen.</p>
+<div class="herocards" id="herocards"></div>
+<div class="chips"><span>🗺️ 4 maps</span><span>🌲 terrain</span><span>⚔️ flanking</span><span>🔥 status effects</span><span>👑 bosses</span><span>⚠ reinforcements</span><span>💀 permadeath</span><span>⭐ XP &amp; levels</span></div>
+<p><b>How to play:</b> click a hero → blue tiles move → Attack (with damage forecast) / Ability / Potion / Wait. Between maps, choose Rest, Train or Supplies.</p>
+<div class="row" style="justify-content:center"><button id="startBtn" style="font-size:20px;padding:12px 26px">▶ Start Campaign</button>
+<button id="continueBtn">Continue</button>
+<select id="diff"><option value="0" selected>Story</option><option value="1">Veteran</option><option value="2">Nightmare</option></select></div>
+<p style="font-size:13px;opacity:.8">Keyboard: <span class="kbd">Tab</span> next hero · <span class="kbd">E</span> end turn · <span class="kbd">U</span> undo · <span class="kbd">D</span> threat zone · <span class="kbd">M</span> mute</p></div></div>
+<script>
+"use strict";
+const W=10,H=8,$=id=>document.getElementById(id);
+const TER={".":{c:"plain",i:"",n:"Plain"},F:{c:"forest",i:"🌲",def:2,n:"Forest +2 DEF, cost 2"},H:{c:"hill",i:"⛰️",def:1,atk:1,n:"Hill +1 ATK/DEF, ranged +1 RNG"},W:{c:"water",i:"🌊",block:1,n:"Water — impassable"},T:{c:"fort",i:"🏰",def:2,heal:4,n:"Fort +2 DEF, heals 4"},R:{c:"road",i:"🛤️",n:"Road"}};
+const MAPS=[
+{name:"Map 1 · Ember Ford",obj:"Rout all enemies",par:6,grid:["..F....F..",".F..WW..F.","....WW.H..",".R..WW....",".R.F....F.",".R...HH...","..F....F.T","....F....."],
+ foes:[["Brigand","🪓",7,1,18,7,1,4],["Brigand","🪓",8,3,18,7,1,4],["Slinger","🏹",9,2,14,6,2,4],["Brute","👹",8,6,26,9,1,3]]},
+{name:"Map 2 · The Drowned Chapel",obj:"Defeat the Warden 👑 (boss)",par:7,boss:1,grid:["F...TT...F","....TT....",".F..WW..F.","....WW....","H...WW...H",".F......F.","....HH....","F........F"],
+ foes:[["Cultist","🔮",8,1,15,7,2,4],["Cultist","🔮",8,6,15,7,2,4],["Guard","🛡️",7,3,20,7,1,4],["Guard","🛡️",7,4,20,7,1,4],["Warden","👑",9,3,30,10,1,4,1]],
+ reinf:{turn:3,list:[["Acolyte","🕯️",9,0,14,7,2,4],["Acolyte","🕯️",9,7,14,7,2,4]]}},
+{name:"Map 3 · Lantern Keep",obj:"Seize the fort 🏰 (top-right) or rout",par:7,seize:1,grid:["....F...TT",".F......TT","...WW.....",".H.WW..F..","...WW.....",".F....HH..","....F.....","..F....F.."],
+ foes:[["Knight","⚔️",7,2,22,9,1,4],["Archer","🏹",9,4,15,7,2,4],["Mage","🔮",8,5,14,10,2,4],["Brute","👹",6,6,26,10,1,3],["Captain","🎖️",8,1,30,11,1,4,1]],
+ reinf:{turn:4,list:[["Spearman","🔱",9,7,20,9,1,5]]}},
+{name:"Map 4 · The Last Lantern",obj:"Defeat the Dread Warlord 👑",par:8,boss:1,grid:["F..F..F.TT","..H....H..",".F..WW..F.","....WW....","H...WW...H",".F......F.","..F.HH.F..","F...TT...F"],
+ foes:[["Dark Knight","⚔️",7,2,24,10,1,4],["Dark Mage","🔮",8,5,16,11,2,4],["Archer","🏹",9,4,16,8,2,4],["Brute","👹",6,6,28,11,1,3],["Guard","🛡️",7,4,22,8,1,4],["Dread Warlord","👑",9,1,40,13,1,4,1]],
+ reinf:{turn:3,list:[["Cultist","🔮",9,7,16,9,2,4],["Brigand","🪓",9,6,19,8,1,5]]}}];
+const HEROES=[
+{name:"Aldric",cls:"Knight",ic:"🛡️",hp:32,atk:10,rng:1,mov:4,ab:"Shield Wall: +4 DEF until next turn; aura +1 DEF to adjacent allies",x:0,y:2},
+{name:"Lyra",cls:"Archer",ic:"🏹",hp:21,atk:9,rng:2,mov:5,ab:"Volley: 5 dmg + Weaken (−2 ATK) to all foes in range+1 (CD 2)",x:0,y:4},
+{name:"Sorin",cls:"Mage",ic:"🔮",hp:19,atk:12,rng:2,mov:4,ab:"Nova: 7 dmg + 🔥 Burn to adjacent foes (CD 2)",x:1,y:3},
+{name:"Mira",cls:"Cleric",ic:"✨",hp:21,atk:6,rng:1,mov:4,ab:"Mend: heal weakest ally 14, cleanse burn/poison (CD 2)",x:0,y:5},
+{name:"Fen",cls:"Rogue",ic:"🗡️",hp:23,atk:9,rng:1,mov:6,ab:"Shadowstep: teleport beside a foe; his strikes ☠ poison (CD 2)",x:1,y:5}];
+let S=null,muted=false,AC=null;
+function snd(f,d=.12,type="sine",g=.08){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,AC.currentTime);v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const key=(x,y)=>x+","+y,dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+function tile(x,y){return TER[MAPS[S.map].grid[y][x]]}
+function effRng(u){return u.rng+(u.rng>1&&MAPS[S.map].grid[u.y][u.x]==="H"?1:0)}
+function unitAt(x,y){return[...S.heroes,...S.foes].find(u=>u.alive&&u.x===x&&u.y===y)}
+function newGame(diff){S={map:0,turn:1,phase:"player",diff,sel:null,moved:null,undo:null,over:false,respite:false,anim:null,hit:null,inspect:null,potions:4,score:0,totalTurns:0,showDanger:true,floaters:[],reinfDone:false,stats:{dealt:0,taken:0,kills:0,healed:0},
+ heroes:HEROES.map(h=>({...h,side:"hero",maxhp:h.hp,xp:0,lv:1,done:false,guard:0,alive:true,burn:0,poison:0,weak:0,cd:0}))};loadMap(0);
+ log("Campaign begins. Difficulty: "+["Story","Veteran","Nightmare"][diff]+" · 🧪 "+S.potions+" potions in supply.");}
+function mkFoe(f){return{name:f[0],ic:f[1],x:f[2],y:f[3],hp:f[4]+S.diff*2,maxhp:f[4]+S.diff*2,atk:f[5]+S.diff-1,rng:f[6],mov:f[7],boss:!!f[8],side:"enemy",done:false,alive:true,guard:0,burn:0,poison:0,weak:0}}
+function traitOf(f){if(f.boss)return"👑 Boss aura: adjacent allies +2 DEF; strikes 🔥 burn";
+ if(/Mage|Cultist|Acolyte/.test(f.name))return"🔥 Strikes ignite (burn 3/phase)";
+ if(/Archer|Slinger/.test(f.name))return"⬇ Strikes weaken (−2 ATK next turn)";
+ if(/Brute/.test(f.name))return"💥 Strikes knock the target back 1 tile";
+ if(/Guard|Knight/.test(f.name))return"🛡️ Armored line-holder; hunts the wounded";
+ return"Hunts your weakest hero in reach"}
+function loadMap(i){const m=MAPS[i];S.map=i;S.turn=1;S.phase="player";S.sel=null;S.moved=null;S.undo=null;S.over=false;S.reinfDone=false;
+ S.foes=m.foes.map(mkFoe);
+ const starts=[[0,2],[0,4],[1,3],[0,5],[1,5]];
+ S.heroes.forEach((h,j)=>{if(h.alive){h.x=starts[j][0];h.y=starts[j][1];h.done=false;h.guard=0;h.burn=0;h.poison=0;h.weak=0;h.cd=0;h.hp=Math.min(h.maxhp,h.hp+12)}});
+ log("— "+m.name+" · "+m.obj+" · par "+m.par+" turns —");
+ if(m.reinf)log("⚠ Scouts report reinforcements on turn "+m.reinf.turn+".");
+ render();}
+function reach(u){const seen=new Map([[key(u.x,u.y),0]]),q=[[u.x,u.y,0]];
+ while(q.length){const[x,y,d]=q.shift();if(d>=u.mov)continue;
+  for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;
+   const t=tile(nx,ny);if(t.block)continue;const occ=unitAt(nx,ny);if(occ&&occ.side!==u.side)continue;
+   const cost=d+(MAPS[S.map].grid[ny][nx]==="F"?2:1);if(cost>u.mov)continue;
+   if(!seen.has(key(nx,ny))||seen.get(key(nx,ny))>cost){seen.set(key(nx,ny),cost);q.push([nx,ny,cost])}}}
+ return seen;}
+function threat(){const set=new Set();
+ for(const f of S.foes){if(!f.alive)continue;
+  for(const k of reach(f).keys()){const[x,y]=k.split(",").map(Number);if(unitAt(x,y)&&unitAt(x,y)!==f)continue;
+   const r=effRng({...f,x,y});
+   for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(Math.abs(dx)+Math.abs(dy)>r)continue;
+    const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<W&&ny<H)set.add(key(nx,ny))}}}
+ return set;}
+function flank(att,def){const a=unitAt(def.x+(def.x-att.x),def.y+(def.y-att.y));return a&&a.side===att.side&&a!==att?2:0}
+function bondDef(u){let b=0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const a=unitAt(u.x+dx,u.y+dy);
+  if(a&&a.side===u.side){b=Math.max(b,1);if(a.cls==="Knight"||a.boss)b=2}}return b}
+function calcDamage(att,def,base){const t=tile(def.x,def.y);
+ return Math.max(1,(base??att.atk)-(att.weak?2:0)+(tile(att.x,att.y).atk||0)+flank(att,def)-(t.def||0)-(def.guard||0)-bondDef(def));}
+function floater(x,y,text,cls){S.floaters.push({x,y,text,cls:cls||"",t:Date.now()})}
+function killCheck(att,def){if(def.hp>0)return;def.alive=false;def.hp=0;log("💀 "+def.name+" falls!");snd(70,.4,"sawtooth");
+ if(att&&att.side==="hero"){S.score+=def.boss?300:100;S.stats.kills++;gainXp(att,def.boss?80:40);
+  S.heroes.forEach(h=>{if(h.alive&&h!==att)gainXp(h,15)})}}
+function damage(att,def,base){const d=calcDamage(att,def,base);def.hp-=d;S.hit={x:def.x,y:def.y,t:Date.now()};
+ if(att.side==="hero")S.stats.dealt+=d;if(def.side==="hero")S.stats.taken+=d;
+ floater(def.x,def.y,"-"+d,def.side==="hero"?"bad":"");
+ log(att.ic+" "+att.name+" hits "+def.name+" for "+d+(flank(att,def)?" (flank!)":"")+".");
+ snd(def.side==="enemy"?180:120,.15,"square");
+ if(def.side==="hero"){$("board").classList.add("shake");setTimeout(()=>$("board").classList.remove("shake"),320)}
+ if(att.cls==="Rogue"&&def.hp>0){def.poison=2;log("☠ "+def.name+" is poisoned.")}
+ if(def.side==="hero"&&def.hp>0&&(att.boss||/Mage|Cultist|Acolyte/.test(att.name||""))){def.burn=2;log("🔥 "+def.name+" is burning!")}
+ if(def.side==="hero"&&def.hp>0&&/Archer|Slinger/.test(att.name||"")){def.weak=1;log("⬇ "+def.name+" is weakened (−2 ATK).")}
+ if(def.side==="hero"&&def.hp>0&&/Brute/.test(att.name||"")){const px=def.x+Math.sign(def.x-att.x),py=def.y+Math.sign(def.y-att.y);
+  if(px>=0&&py>=0&&px<W&&py<H&&!tile(px,py).block&&!unitAt(px,py)){S.anim={u:def,fx:def.x,fy:def.y};def.x=px;def.y=py;log("💥 "+def.name+" is knocked back!")}}
+ killCheck(att,def);return d;}
+function tickStatus(units,srcCls){for(const u of units){if(!u.alive)continue;
+  if(u.burn>0){u.burn--;u.hp-=3;floater(u.x,u.y,"🔥-3","bad");log("🔥 "+u.name+" burns for 3.");
+   if(u.hp<=0){const src=S.heroes.find(h=>h.cls===srcCls&&h.alive);killCheck(src||null,u)}}
+  if(u.alive&&u.poison>0){u.poison--;u.hp-=2;floater(u.x,u.y,"☠-2","bad");log("☠ "+u.name+" suffers poison (2).");
+   if(u.hp<=0){const src=S.heroes.find(h=>h.cls==="Rogue"&&h.alive);killCheck(src||null,u)}}}}
+function gainXp(h,n){h.xp+=n;while(h.xp>=100){h.xp-=100;h.lv++;h.maxhp+=4;h.hp+=4;h.atk+=1;
+ log("⭐ "+h.name+" reaches level "+h.lv+"! (+4 HP, +1 ATK)");floater(h.x,h.y,"⭐ Lv"+h.lv,"heal");snd(880,.3)}}
+function checkEnd(){if(S.over)return true;
+ if(!S.heroes.some(h=>h.alive)){S.over=true;try{localStorage.removeItem("lantern-banner")}catch(e){}showEnd(false,"The lanterns go dark…");return true}
+ const m=MAPS[S.map],last=S.map===MAPS.length-1;
+ const bossDead=m.boss&&!S.foes.some(f=>f.boss&&f.alive);
+ const seized=m.seize&&S.heroes.some(h=>h.alive&&MAPS[S.map].grid[h.y][h.x]==="T");
+ if(!S.foes.some(f=>f.alive)||bossDead||seized){
+  S.totalTurns+=S.turn;const flawless=S.heroes.every(h=>h.alive);S.score+=500+Math.max(0,(m.par-S.turn))*50+(flawless?200:0);
+  if(flawless)log("✨ Flawless map — no hero fallen (+200).");
+  if(last){S.over=true;showEnd(true,"The Last Lantern burns again. Dawn returns. 🏮")}
+  else{log("🏆 Map cleared in "+S.turn+" turns (par "+m.par+")!");snd(660,.4);save();loadMap(S.map+1);intermission()}
+  return true}
+ return false;}
+function stars(){const par=MAPS.reduce((a,m)=>a+m.par,0),alive=S.heroes.filter(h=>h.alive).length;
+ return 1+(S.totalTurns<=par?1:0)+(alive>=4?1:0)}
+function showEnd(win,msg){$("overlay").style.display="grid";
+ $("overlay").innerHTML='<div class="panel"><div style="font-size:54px">'+(win?"🏆":"💀")+'</div><h2>'+(win?"Victory":"Defeat")+'</h2><p>'+msg+'</p>'+
+ (win?'<p style="font-size:26px">'+"⭐".repeat(stars())+"☆".repeat(3-stars())+'</p>':"")+
+ '<p>Score <b>'+S.score+'</b> · Total turns '+S.totalTurns+' · Heroes standing '+S.heroes.filter(h=>h.alive).length+'/5 · Potions left '+S.potions+'</p>'+
+ '<p>⚔️ Damage dealt '+S.stats.dealt+' · 🩸 taken '+S.stats.taken+' · 💀 foes felled '+S.stats.kills+' · ✨ healing '+S.stats.healed+'</p>'+
+ '<p>'+S.heroes.map(h=>h.ic+" "+h.name+" Lv"+h.lv+(h.alive?"":" 💀")).join(" · ")+'</p>'+
+ '<button onclick="location.reload()" style="font-size:18px;padding:10px 22px">Play Again</button></div>';}
+function intermission(){S.respite=true;const ov=$("overlay");ov.style.display="grid";
+ ov.innerHTML='<div class="panel"><div style="font-size:44px">🏮</div><h2>Respite</h2><p>The banner rests before <b>'+MAPS[S.map].name+'</b>. Choose one:</p>'+
+ '<button class="choice" id="chRest">🛏️ <b>Rest</b> — heal every hero +14 HP</button>'+
+ '<button class="choice" id="chTrain">⚔️ <b>Train</b> — every hero +1 ATK for the campaign</button>'+
+ '<button class="choice" id="chSupply">🧪 <b>Supplies</b> — +2 potions (now '+S.potions+')</button></div>';
+ const done=msg=>{S.respite=false;log(msg);ov.style.display="none";save();render()};
+ $("chRest").onclick=()=>{S.heroes.forEach(h=>{if(h.alive)h.hp=Math.min(h.maxhp,h.hp+14)});done("🛏️ The party rests (+14 HP).")};
+ $("chTrain").onclick=()=>{S.heroes.forEach(h=>{if(h.alive)h.atk+=1});done("⚔️ The party trains (+1 ATK).")};
+ $("chSupply").onclick=()=>{S.potions+=2;done("🧪 Supplies gathered (+2 potions).")};}
+function log(t){const el=$("log");el.innerHTML+="<div>"+t+"</div>";el.scrollTop=el.scrollHeight}
+function save(){try{localStorage.setItem("lantern-banner",JSON.stringify({map:S.map,diff:S.diff,heroes:S.heroes,potions:S.potions,score:S.score,totalTurns:S.totalTurns,stats:S.stats}))}catch(e){}}
+function render(){if(!S)return;const b=$("board");b.innerHTML="";const m=MAPS[S.map];
+ S.floaters=S.floaters.filter(f=>Date.now()-f.t<950);
+ let moves=new Set(),atks=new Set();
+ if(S.sel&&S.phase==="player"&&!S.sel.done&&S.sel.side==="hero"){if(S.moved!==S.sel)moves=new Set([...reach(S.sel).keys()].filter(k=>{const[x,y]=k.split(",").map(Number);return!unitAt(x,y)}));
+  for(const f of S.foes)if(f.alive&&dist(S.sel,f)<=effRng(S.sel))atks.add(key(f.x,f.y));}
+ const danger=S.showDanger?threat():new Set();
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=tile(x,y),d=document.createElement("div");
+  d.className="tile "+t.c+(moves.has(key(x,y))?" move":"")+(atks.has(key(x,y))?" atk":"")+(danger.has(key(x,y))?" danger":"")+(S.sel&&S.sel.x===x&&S.sel.y===y?" sel":"")+(S.hit&&S.hit.x===x&&S.hit.y===y&&Date.now()-S.hit.t<400?" hitflash":"");
+  d.dataset.x=x;d.dataset.y=y;d.title=t.n;d.innerHTML='<span class="terr">'+t.i+'</span>';
+  const u=unitAt(x,y);if(u){const e=document.createElement("div");
+   e.className="unit "+u.side+(u.done?" done":"")+(u.boss?" boss":"");
+   if(S.anim&&S.anim.u===u)e.dataset.anim=(S.anim.fx-x)+","+(S.anim.fy-y);
+   const pct=Math.max(0,100*u.hp/u.maxhp),st=(u.burn?"🔥":"")+(u.poison?"☠":"")+(u.weak?"⬇":"")+(u.guard?"🛡":"");
+   e.innerHTML='<span class="ic">'+u.ic+'</span><span class="nm">'+u.name+(u.lv?" Lv"+u.lv:"")+' '+u.hp+'</span>'+
+    '<span class="hpbar"><i class="'+(pct<=35?"low":"")+'" style="width:'+pct+'%"></i></span>'+(st?'<span class="st">'+st+'</span>':"");
+   d.appendChild(e);d.title=u.name+" HP "+u.hp+"/"+u.maxhp+" · "+t.n}
+  S.floaters.filter(f=>f.x===x&&f.y===y).forEach(f=>{const s=document.createElement("span");s.className="float "+f.cls;s.textContent=f.text;d.appendChild(s)});
+  d.onclick=()=>clickTile(x,y);b.appendChild(d)}
+ const animEl=b.querySelector("[data-anim]");
+ if(animEl){const[dx,dy]=animEl.dataset.anim.split(",").map(Number);S.anim=null;
+  if(dx||dy){animEl.style.transform="translate("+(dx*108)+"%, "+(dy*108)+"%)";animEl.style.zIndex=6;
+   requestAnimationFrame(()=>{animEl.style.transition="transform .3s ease";animEl.style.transform="";setTimeout(()=>{animEl.style.zIndex=""},320)})}}
+ $("roster").innerHTML=S.heroes.map((h,i)=>'<div class="chip'+(S.sel===h?" sel":"")+(h.alive?"":" dead")+(h.done?" done":"")+'" data-i="'+i+'">'+
+  h.ic+' <b>'+h.name+'</b> Lv'+h.lv+' · '+h.hp+'/'+h.maxhp+(h.alive?"":" 💀")+'<div class="bar"><i style="width:'+Math.max(0,100*h.hp/h.maxhp)+'%"></i></div></div>').join("");
+ document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{const h=S.heroes[+c.dataset.i];
+  if(h.alive&&S.phase==="player"){S.sel=h;render()}});
+ $("banner").textContent=m.name+" · Turn "+S.turn+"/"+m.par+" par · "+(S.phase==="player"?"Your phase":"Enemy phase");
+ $("objective").innerHTML="●".repeat(S.map+1)+"○".repeat(MAPS.length-S.map-1)+" Map "+(S.map+1)+"/"+MAPS.length+
+  "<br>🎯 <b>Objective:</b> "+m.obj+"<br>Heroes "+S.heroes.filter(h=>h.alive).length+"/5 · Foes "+S.foes.filter(f=>f.alive).length+
+  " · 🧪 "+S.potions+" · Score "+S.score+(m.reinf&&!S.reinfDone?"<br>⚠ Reinforcements turn "+m.reinf.turn:"");
+ const u=S.sel;
+ $("info").innerHTML=u?("<b>"+u.ic+" "+u.name+"</b> "+(u.cls||(u.boss?"BOSS":""))+(u.lv?" Lv"+u.lv:"")+"<br>HP "+u.hp+"/"+u.maxhp+
+  '<div class="bar"><i style="width:'+(100*u.hp/u.maxhp)+'%"></i></div>ATK '+u.atk+(u.weak?" (−2 weak)":"")+" · RNG "+effRng(u)+" · MOV "+u.mov+
+  " · DEF terrain/bond "+(tile(u.x,u.y).def||0)+"/"+bondDef(u)+(u.ab?"<br>✦ "+u.ab:"")+(u.xp!==undefined?"<br>XP "+u.xp+"/100":"")+
+  (u.side==="enemy"?"<br>🎯 "+traitOf(u):"")):(S.inspect?("🔍 <b>"+tile(S.inspect.x,S.inspect.y).n+"</b>"+(danger.has(key(S.inspect.x,S.inspect.y))?"<br>⚠ Inside enemy threat zone.":"<br>Outside enemy threat zone.")):"Select a blue hero.");
+ const A=$("actions");A.innerHTML="";
+ if(u&&u.side==="hero"&&!u.done&&S.phase==="player"){
+  S.foes.filter(f=>f.alive&&dist(u,f)<=effRng(u)).forEach(f=>{
+   const dealt=calcDamage(u,f),counter=f.hp-dealt>0&&dist(f,u)<=effRng(f)?calcDamage(f,u,Math.ceil(f.atk/2)):0;
+   const btn=document.createElement("button");btn.className="atkbtn";
+   btn.innerHTML="⚔️ "+f.name+" ("+f.hp+") <span class='forecast'>deal "+dealt+(f.hp-dealt<=0?" ☠ kill":counter?", counter −"+counter:"")+"</span>";
+   btn.onclick=()=>{damage(u,f);if(f.alive&&dist(f,u)<=effRng(f)){log("↩ "+f.name+" counterattacks (half damage).");damage(f,u,Math.ceil(f.atk/2))}finish(u)};
+   btn.onmouseenter=()=>{const t=document.querySelectorAll(".tile")[f.y*W+f.x];if(t)t.classList.add("target")};
+   btn.onmouseleave=()=>{const t=document.querySelectorAll(".tile")[f.y*W+f.x];if(t)t.classList.remove("target")};
+   A.appendChild(btn)});
+  const ab=document.createElement("button");ab.textContent=u.cd>0?"✦ Ability (CD "+u.cd+")":"✦ Ability";ab.disabled=u.cd>0;ab.onclick=()=>ability(u);A.appendChild(ab);
+  const pot=document.createElement("button");pot.textContent="🧪 Potion +10 ("+S.potions+")";pot.disabled=S.potions<=0||u.hp>=u.maxhp;
+  pot.onclick=()=>{if(S.potions>0&&u.hp<u.maxhp){S.potions--;const healed=Math.min(10,u.maxhp-u.hp);u.hp+=healed;S.stats.healed+=healed;S.undo=null;floater(u.x,u.y,"+"+healed,"heal");log("🧪 "+u.name+" drinks a potion (+"+healed+").");snd(700,.2);render()}};
+  A.appendChild(pot);
+  const wt=document.createElement("button");wt.textContent="Wait";wt.onclick=()=>finish(u);A.appendChild(wt);}
+ $("endBtn").disabled=S.phase!=="player"||S.over;$("undoBtn").disabled=!S.undo||S.phase!=="player";
+ $("dangerBtn").className=S.showDanger?"on":"";}
+function finish(u){u.done=true;S.sel=null;S.moved=null;S.undo=null;save();if(!checkEnd())render();
+ if(!S.over&&S.phase==="player"&&S.heroes.filter(h=>h.alive).every(h=>h.done))enemyPhase();}
+function ability(u){if(u.cd>0)return log("✦ "+u.name+"'s ability recharges ("+u.cd+").");snd(520,.2);
+ if(u.cls==="Knight"){u.guard=4;log("🛡️ Aldric raises Shield Wall (+4 DEF).")}
+ else if(u.cls==="Archer"){const fs=S.foes.filter(f=>f.alive&&dist(u,f)<=effRng(u)+1);
+  if(!fs.length)return log("No foes in volley range.");u.cd=2;fs.forEach(f=>{damage(u,f,5);if(f.alive)f.weak=1});log("🏹 Volley weakens the enemy line (−2 ATK).")}
+ else if(u.cls==="Mage"){const fs=S.foes.filter(f=>f.alive&&dist(u,f)===1);
+  if(!fs.length)return log("No adjacent foes for Nova.");u.cd=2;fs.forEach(f=>{damage(u,f,7);if(f.alive)f.burn=2})}
+ else if(u.cls==="Cleric"){const a=S.heroes.filter(h=>h.alive).sort((p,q)=>p.hp/p.maxhp-q.hp/q.maxhp)[0];
+  if(a.hp>=a.maxhp&&!a.burn&&!a.poison)return log("Everyone is already whole — Mend held.");
+  u.cd=2;const healed=Math.min(14,a.maxhp-a.hp);a.hp+=healed;S.stats.healed+=healed;a.burn=0;a.poison=0;floater(a.x,a.y,"+"+healed,"heal");log("✨ Mira mends "+a.name+" (+"+healed+", cleansed).");snd(880,.25)}
+ else if(u.cls==="Rogue"){const f=S.foes.filter(f=>f.alive).sort((p,q)=>dist(u,p)-dist(u,q))[0];if(!f)return;
+  let moved=false;
+  for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=f.x+dx,ny=f.y+dy;
+   if(nx>=0&&ny>=0&&nx<W&&ny<H&&!tile(nx,ny).block&&!unitAt(nx,ny)){S.anim={u,fx:u.x,fy:u.y};u.x=nx;u.y=ny;moved=true;log("🗡️ Fen shadowsteps beside "+f.name+".");break}}
+  if(!moved)return log("No shadow to step into beside "+f.name+" — ability held.");u.cd=2}
+ finish(u);}
+function clickTile(x,y){if(!S||S.phase!=="player"||S.over||S.respite)return;const u=unitAt(x,y);
+ if(S.sel&&S.sel.side==="hero"&&S.moved!==S.sel&&!S.sel.done&&reach(S.sel).has(key(x,y))&&!u){
+  S.undo={u:S.sel,x:S.sel.x,y:S.sel.y};S.anim={u:S.sel,fx:S.sel.x,fy:S.sel.y};S.sel.x=x;S.sel.y=y;S.moved=S.sel;snd(340,.08);render();checkEnd();return}
+ if(u){S.sel=u;S.inspect=null;snd(440,.06);render()}
+ else{S.sel=null;S.inspect={x,y};render()} }
+function spawnReinf(){const m=MAPS[S.map];if(!m.reinf||S.reinfDone||S.turn<m.reinf.turn)return;S.reinfDone=true;
+ for(const f of m.reinf.list){const foe=mkFoe(f);
+  if(unitAt(foe.x,foe.y)||tile(foe.x,foe.y).block){let placed=false;
+   outer:for(let r=1;r<4&&!placed;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+    const nx=foe.x+dx,ny=foe.y+dy;
+    if(nx>=0&&ny>=0&&nx<W&&ny<H&&!tile(nx,ny).block&&!unitAt(nx,ny)){foe.x=nx;foe.y=ny;placed=true;break outer}}
+   if(!placed)continue}
+  S.foes.push(foe);log("⚠ Reinforcement: "+foe.ic+" "+foe.name+" arrives!")}
+ snd(220,.35,"sawtooth",.06);render();}
+async function enemyPhase(){if(S.over||S.respite)return;S.phase="enemy";S.sel=null;S.moved=null;S.undo=null;
+ S.heroes.forEach(h=>{if(h.weak>0)h.weak--});render();log("— Enemy phase —");
+ await new Promise(r=>setTimeout(r,450));
+ tickStatus(S.foes,"Mage");render();if(checkEnd())return;
+ await new Promise(r=>setTimeout(r,250));
+ for(const f of S.foes){if(!f.alive||S.over)continue;
+  let targets=S.heroes.filter(h=>h.alive);if(!targets.length)break;
+  targets.sort((a,b)=>(a.hp+dist(f,a)*6)-(b.hp+dist(f,b)*6));const tgt=targets[0];
+  {const r=reach(f);let best=[f.x,f.y],bs=1e9,cur=1e9;
+   for(const k of r.keys()){const[x,y]=k.split(",").map(Number);if(unitAt(x,y)&&unitAt(x,y)!==f)continue;
+    const d=Math.abs(x-tgt.x)+Math.abs(y-tgt.y),rngHere=effRng({...f,x,y});
+    const flankTile=unitAt(tgt.x+(tgt.x-x),tgt.y+(tgt.y-y));
+    let sc=(f.rng>1?Math.abs(d-rngHere)*2:d)-(tile(x,y).def||0)*.7-(d<=rngHere?3:0);
+    if(flankTile&&flankTile.side==="enemy"&&d===1)sc-=2;
+    if(f.rng>1&&MAPS[S.map].grid[y][x]==="H")sc-=1.2;
+    if(x===f.x&&y===f.y)cur=sc;
+    if(sc<bs){bs=sc;best=[x,y]}}
+   const mustMove=dist(f,tgt)>effRng(f);
+   if((mustMove||bs<cur-0.9)&&(best[0]!==f.x||best[1]!==f.y)){
+    S.anim={u:f,fx:f.x,fy:f.y};f.x=best[0];f.y=best[1];render();await new Promise(r=>setTimeout(r,300));}}
+  const inRange=S.heroes.filter(h=>h.alive&&dist(f,h)<=effRng(f)).sort((a,b)=>a.hp-b.hp)[0];
+  if(inRange){damage(f,inRange);if(inRange.alive&&dist(inRange,f)<=effRng(inRange)){log("↩ "+inRange.name+" counterattacks (half damage).");damage(inRange,f,Math.ceil(inRange.atk/2))}
+   render();await new Promise(r=>setTimeout(r,320));}
+  if(checkEnd())return;}
+ S.foes.forEach(f=>{if(f.weak>0)f.weak--});
+ S.turn++;S.phase="player";spawnReinf();
+ S.heroes.forEach(h=>{h.done=false;h.guard=0;if(h.cd>0)h.cd--;
+  if(h.alive&&tile(h.x,h.y).heal&&h.hp<h.maxhp){h.hp=Math.min(h.maxhp,h.hp+tile(h.x,h.y).heal);floater(h.x,h.y,"+4","heal");log("🏰 "+h.name+" recovers at the fort.")}});
+ tickStatus(S.heroes,null);
+ log("— Turn "+S.turn+" · Your phase —");save();render();checkEnd();}
+$("endBtn").onclick=()=>{if(S&&S.phase==="player"&&!S.over&&!S.respite){S.heroes.forEach(h=>h.done=true);S.sel=null;S.moved=null;S.undo=null;enemyPhase()}};
+$("undoBtn").onclick=()=>{if(S&&S.phase==="player"&&S.undo&&!S.respite){S.anim={u:S.undo.u,fx:S.undo.u.x,fy:S.undo.u.y};S.undo.u.x=S.undo.x;S.undo.u.y=S.undo.y;S.sel=S.undo.u;S.moved=null;S.undo=null;render()}};
+$("dangerBtn").onclick=()=>{if(S){S.showDanger=!S.showDanger;render()}};
+$("muteBtn").onclick=e=>{muted=!muted;e.target.textContent=muted?"🔇":"🔊"};
+$("helpBtn").onclick=()=>alert("Click hero → blue move tiles → Attack (forecast shown) / Ability / Potion / Wait.\nForest +2 DEF, hill +1 ATK/DEF & ranged +1 RNG, fort heals. Flank +2, adjacent ally +1 DEF. Red hatch = threat zone. Tab next hero, E end turn, D threat, U undo.");
+$("startBtn").onclick=()=>{$("overlay").style.display="none";newGame(+$("diff").value);snd(660,.25)};
+$("continueBtn").onclick=()=>{try{const d=JSON.parse(localStorage.getItem("lantern-banner"));if(!d)return alert("No saved campaign.");
+ if(!d.heroes||!d.heroes.some(h=>h.alive))return alert("No saved campaign.");
+ $("overlay").style.display="none";newGame(d.diff);S.heroes=d.heroes.map(h=>({cd:0,burn:0,poison:0,weak:0,guard:0,...h}));S.potions=d.potions??3;S.score=d.score||0;S.totalTurns=d.totalTurns||0;if(d.stats)S.stats=d.stats;loadMap(Math.min(d.map||0,MAPS.length-1))}catch(e){alert("No saved campaign.")}};
+document.addEventListener("keydown",e=>{if(!S||S.respite)return;
+ if(e.key==="e"||e.key==="E")$("endBtn").click();
+ if(e.key==="u"||e.key==="U")$("undoBtn").click();
+ if(e.key==="d"||e.key==="D")$("dangerBtn").click();
+ if(e.key==="m"||e.key==="M")$("muteBtn").click();
+ if(e.key==="Tab"){e.preventDefault();const hs=S.heroes.filter(h=>h.alive&&!h.done);if(hs.length){S.sel=hs[(hs.indexOf(S.sel)+1)%hs.length];render()}}});
+$("herocards").innerHTML=HEROES.map(h=>'<div class="hcard"><div class="big">'+h.ic+'</div><b>'+h.name+'</b><br>'+h.cls+' · HP '+h.hp+' ATK '+h.atk+'<br>'+h.ab.split(":")[0]+'</div>').join("");
+(function embers(){const c=$("embers"),x=c.getContext("2d");let ps=[];
+ function rs(){c.width=innerWidth;c.height=innerHeight}rs();addEventListener("resize",rs);
+ for(let i=0;i<45;i++)ps.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:1+Math.random()*2.2,s:.25+Math.random()*.7,o:.25+Math.random()*.6});
+ (function loop(){x.clearRect(0,0,c.width,c.height);
+  for(const p of ps){p.y-=p.s;p.x+=Math.sin(p.y/40)*.3;if(p.y<-6){p.y=c.height+6;p.x=Math.random()*c.width}
+   x.beginPath();x.arc(p.x,p.y,p.r,0,7);x.fillStyle="rgba(255,190,90,"+p.o+")";x.shadowColor="#ff9d2e";x.shadowBlur=8;x.fill()}
+  requestAnimationFrame(loop)})();})();
+window.__game={get S(){return S},newGame,clickTile,damage,calcDamage,reach,threat,effRng,enemyPhase,ability,finish,checkEnd,spawnReinf,MAPS};
+</script></body></html>
